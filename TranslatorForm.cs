@@ -8,6 +8,12 @@ public class TranslatorForm : Form
 {
     private readonly CeviriServisi _servis = new();
 
+    private readonly GecmisDeposu _gecmis = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "YMH219-Translator", "gecmis.json"));
+    private readonly ListBox _gecmisListe = new() { Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true };
+    private readonly Button _gecmisTemizle = new() { Text = "Geçmişi Temizle", Dock = DockStyle.Bottom, Height = 30 };
+
     private readonly ComboBox _kaynakDil = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
     private readonly ComboBox _hedefDil = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
     private readonly Button _degistir = new() { Text = "⇄", AutoSize = true };
@@ -39,8 +45,13 @@ public class TranslatorForm : Form
         _kutular.Controls.Add(_metin, 0, 0);
         _kutular.Controls.Add(_sonuc, 1, 0);
 
+        var gecmisKutusu = new GroupBox { Text = "Geçmiş (çift tıklayınca açılır)", Dock = DockStyle.Bottom, Height = 180, Padding = new Padding(8) };
+        gecmisKutusu.Controls.Add(_gecmisListe);
+        gecmisKutusu.Controls.Add(_gecmisTemizle);
+
         // Dock sırası: son eklenen önce yerleşir
         Controls.Add(_kutular);
+        Controls.Add(gecmisKutusu);
         Controls.Add(_durum);
         Controls.Add(ust);
 
@@ -49,6 +60,13 @@ public class TranslatorForm : Form
         _temizle.Click += (_, _) => { _metin.Clear(); _sonuc.Clear(); _kopyala.Enabled = false; DurumYaz(""); };
         _kopyala.Click += (_, _) => { Clipboard.SetText(_sonuc.Text); DurumYaz("Çeviri panoya kopyalandı."); };
         FormClosed += (_, _) => _servis.Dispose();
+        _gecmisListe.DoubleClick += (_, _) => GecmistenAc();
+        _gecmisTemizle.Click += (_, _) => GecmisiTemizle();
+        Load += (_, _) =>
+        {
+            if (!_gecmis.Yukle()) DurumYaz("Geçmiş dosyası okunamadı; boş geçmişle devam ediliyor.", hata: true);
+            GecmisiGoster();
+        };
 
         DurumYaz("Metni yazıp Çevir'e basın. Parola veya kişisel bilgi göndermeyin.");
     }
@@ -73,6 +91,7 @@ public class TranslatorForm : Form
             _sonuc.Text = ceviri;
             _kopyala.Enabled = true;
             DurumYaz($"{kaynak.Ad} → {hedef.Ad} çevirisi tamamlandı.");
+            GecmiseYaz(() => _gecmis.Ekle(new CeviriKaydi { KaynakKod = kaynak.Kod, HedefKod = hedef.Kod, Metin = metin.Trim(), Ceviri = ceviri }));
         }
         catch (CeviriHatasi ex)
         {
@@ -92,6 +111,47 @@ public class TranslatorForm : Form
             _sonuc.Clear();
             _kopyala.Enabled = false;
         }
+    }
+
+    // Geçmiş yazılamasa da çeviri ekranda kalır.
+    private void GecmiseYaz(Action islem)
+    {
+        try
+        {
+            islem();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            DurumYaz("Geçmiş kaydedilemedi: " + ex.Message, hata: true);
+        }
+
+        GecmisiGoster();
+    }
+
+    private void GecmisiGoster()
+    {
+        _gecmisListe.Items.Clear();
+        _gecmisListe.Items.AddRange(_gecmis.Kayitlar.ToArray());
+        _gecmisTemizle.Enabled = _gecmis.Kayitlar.Count > 0;
+    }
+
+    private void GecmistenAc()
+    {
+        if (_gecmisListe.SelectedItem is not CeviriKaydi kayit) return;
+
+        _kaynakDil.SelectedItem = Dil.Hepsi.FirstOrDefault(d => d.Kod == kayit.KaynakKod) ?? _kaynakDil.SelectedItem;
+        _hedefDil.SelectedItem = Dil.Hepsi.FirstOrDefault(d => d.Kod == kayit.HedefKod) ?? _hedefDil.SelectedItem;
+        _metin.Text = kayit.Metin;
+        _sonuc.Text = kayit.Ceviri;
+        _kopyala.Enabled = _sonuc.Text.Length > 0;
+        DurumYaz("Geçmişten açıldı.");
+    }
+
+    private void GecmisiTemizle()
+    {
+        DialogResult cevap = MessageBox.Show(this, "Tüm çeviri geçmişi silinsin mi?", Text,
+            MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        if (cevap == DialogResult.Yes) GecmiseYaz(_gecmis.Temizle);
     }
 
     private void DurumYaz(string mesaj, bool hata = false)
