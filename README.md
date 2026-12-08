@@ -52,9 +52,9 @@ Geçmiş dosyası: `%LocalAppData%\YMH219-Translator\gecmis.json`
 
 ![Çeviri ve geçmiş](screenshots/ceviri.png)
 
-**Servise ulaşılamadığında hata mesajı**
+**İnternet kapalıyken hata mesajı**
 
-![Servise ulaşılamadığında hata mesajı](screenshots/baglanti-hatasi.png)
+![İnternet kapalıyken hata mesajı](screenshots/baglanti-hatasi.png)
 
 ## Bilinen Sınırlamalar
 
